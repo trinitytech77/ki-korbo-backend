@@ -17,6 +17,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Document Vault Disk
+    |--------------------------------------------------------------------------
+    |
+    | Private storage disk used for sensitive user documents (NID, Passport).
+    | Defaults to 'local' (storage/app/private) in dev and can be switched
+    | to 's3' in production via DOCUMENT_VAULT_DISK.
+    |
+    */
+    'vault_disk' => env('DOCUMENT_VAULT_DISK', 'local'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

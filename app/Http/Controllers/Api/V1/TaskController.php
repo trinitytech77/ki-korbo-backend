@@ -5,25 +5,28 @@ namespace App\Http\Controllers\Api\V1;
 use App\Actions\AssignAgentAction;
 use App\Actions\CreateTaskAction;
 use App\Actions\UpdateTaskStatusAction;
+use App\Actions\UploadDocumentAction;
 use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignAgentRequest;
+use App\Http\Requests\StoreDocumentRequest;
 use App\Http\Requests\StoreTaskRequest;
 use App\Http\Requests\UpdateTaskStatusRequest;
+use App\Http\Resources\DocumentResource;
 use App\Http\Resources\TaskResource;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class TaskController extends Controller
 {
     public function __construct(
-        protected CreateTaskAction      $createTaskAction,
+        protected CreateTaskAction       $createTaskAction,
         protected UpdateTaskStatusAction $updateTaskStatusAction,
-        protected AssignAgentAction     $assignAgentAction,
+        protected AssignAgentAction      $assignAgentAction,
+        protected UploadDocumentAction   $uploadDocumentAction,
     ) {}
 
     // ─── 1. List Tasks (role-based filter) ───────────────────────────────────
@@ -200,44 +203,27 @@ class TaskController extends Controller
 
     /**
      * POST /api/v1/tasks/{task}/documents
-     * Upload a document file for a specific task.
+     * Upload a document file for a specific task into the private Document Vault.
      */
-    public function uploadDocument(Request $request, Task $task): JsonResponse
+    public function uploadDocument(StoreDocumentRequest $request, Task $task): JsonResponse
     {
         $this->authorize('view', $task);
 
-        $request->validate([
-            'file'          => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
-            'document_type' => ['required', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
-        $file     = $request->file('file');
-        $path     = $file->store("tasks/{$task->id}/documents", 'public');
-        $fileName = $file->getClientOriginalName();
-        $mimeType = $file->getClientMimeType();
-
-        $document = $task->documents()->create([
-            'user_id'       => $request->user()->id,
-            'task_id'       => $task->id,
-            'document_type' => $request->document_type,
-            'file_name'     => $fileName,
-            'storage_path'  => $path,
-            'mime_type'     => $mimeType,
-            'is_verified'   => false,
-        ]);
+        $document = $this->uploadDocumentAction->execute(
+            uploader:     $request->user(),
+            file:         $request->file('file'),
+            documentType: $validated['document_type'],
+            task:         $task,
+            expiryDate:   $validated['expiry_date'] ?? null,
+            request:      $request,
+        );
 
         return response()->json([
             'success'  => true,
             'message'  => 'ডকুমেন্ট আপলোড সফল হয়েছে।',
-            'document' => [
-                'id'            => $document->id,
-                'document_type' => $document->document_type,
-                'file_name'     => $document->file_name,
-                'mime_type'     => $document->mime_type,
-                'url'           => Storage::disk('public')->url($path),
-                'is_verified'   => $document->is_verified,
-                'uploaded_at'   => $document->created_at->toIso8601String(),
-            ],
+            'document' => new DocumentResource($document),
         ], 201);
     }
 
@@ -254,25 +240,11 @@ class TaskController extends Controller
         $documents = $task->documents()
             ->with('owner:id,name,role')
             ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(fn($doc) => [
-                'id'            => $doc->id,
-                'document_type' => $doc->document_type,
-                'file_name'     => $doc->file_name,
-                'mime_type'     => $doc->mime_type,
-                'url'           => Storage::disk('public')->url($doc->storage_path),
-                'is_verified'   => $doc->is_verified,
-                'uploaded_by'   => $doc->owner ? [
-                    'id'   => $doc->owner->id,
-                    'name' => $doc->owner->name,
-                    'role' => $doc->owner->role,
-                ] : null,
-                'uploaded_at'   => $doc->created_at->toIso8601String(),
-            ]);
+            ->get();
 
         return response()->json([
             'success' => true,
-            'data'    => $documents,
+            'data'    => DocumentResource::collection($documents),
         ]);
     }
 }

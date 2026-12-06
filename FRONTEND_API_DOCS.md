@@ -499,6 +499,31 @@ Updates service metadata and synchronizes requirements, steps, and fees.
 
 ---
 
+## 9. Document Vault APIs (Day 11)
+
+All documents are stored in private storage (never `public`) and accessed via short-lived signed URLs or authenticated stream endpoints. Agents only see documents linked to tasks assigned to them or explicitly granted via `document_access_grants`.
+
+### 9.1 List Documents (`GET /api/v1/documents`)
+* **Auth Required:** **Yes** (`Bearer {token}`)
+* **Query Params:** `task_id`, `document_type`, `is_verified` (`0`/`1`), `user_id` (staff only), `page`
+
+### 9.2 Upload Document (`POST /api/v1/documents`)
+* **Auth Required:** **Yes** (`multipart/form-data`)
+* **Fields:** `file` (`pdf,jpg,jpeg,png,webp`, max 10MB, required), `document_type` (required), `task_id` (optional), `expiry_date` (optional, `YYYY-MM-DD`, after today)
+
+### 9.3 Get Document / Generate Signed URL / Download
+* `GET /api/v1/documents/{id}` — Returns `DocumentResource` with a 15-minute signed `url` and logs `VIEWED`.
+* `GET /api/v1/documents/{id}/signed-url?expires_in=15&download=0` — Generates a temporary signed URL (`1`–`60` minutes).
+* `GET /api/v1/documents/{id}/download` — Authenticated direct file stream from private storage (logs `DOWNLOADED`).
+* `GET /api/v1/documents/{id}/stream?...&signature=...` — Signed URL target validated by HMAC signature & expiry.
+
+### 9.4 Verify, Audit Logs & Delete
+* `POST /api/v1/documents/{id}/verify` — Body: `{ "is_verified": true }` (Staff: `ADMIN`, `SUPER_ADMIN`, `OPERATIONS` only).
+* `GET /api/v1/documents/{id}/logs` — Returns paginated `document_access_logs` (Document owner & staff only).
+* `DELETE /api/v1/documents/{id}` — Permanently deletes file from private vault and database (Owner & `ADMIN`/`SUPER_ADMIN`).
+
+---
+
 ## 💡 Frontend Quick Tips
 1. **Token Storage:** Store `token` in `localStorage` or secure cookie upon login/registration/OTP verify.
 2. **Auto-attach Header:** Set Axios interceptor:

@@ -103,4 +103,17 @@ class DocumentPolicy
     {
         return $user->isStaff();
     }
+
+    /**
+     * Determine whether the user can inspect access audit logs for a document.
+     * Allowed for document owner and operational staff only.
+     */
+    public function viewLogs(User $user, Document $document): bool
+    {
+        if ($user->isStaff()) {
+            return true;
+        }
+
+        return (int) $document->user_id === (int) $user->id;
+    }
 }

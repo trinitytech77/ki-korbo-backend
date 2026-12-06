@@ -2,19 +2,24 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Document extends Model
 {
+    use HasFactory;
+
     protected $fillable = [
         'user_id',
         'task_id',
         'document_type',
-        'file_name', 
+        'file_name',
         'storage_path',
+        'disk',
         'mime_type',
+        'file_size',
         'is_verified',
         'expiry_date',
     ];
@@ -22,6 +27,7 @@ class Document extends Model
     protected function casts(): array
     {
         return [
+            'file_size'   => 'integer',
             'is_verified' => 'boolean',
             'expiry_date' => 'date',
         ];
@@ -45,6 +51,11 @@ class Document extends Model
     public function accessGrants(): HasMany
     {
         return $this->hasMany(DocumentAccessGrant::class);
+    }
+
+    public function accessLogs(): HasMany
+    {
+        return $this->hasMany(DocumentAccessLog::class)->orderBy('created_at', 'desc');
     }
 
     /**

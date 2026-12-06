@@ -1,4 +1,4 @@
-# KORBO Backend - Progress Summary (Day 1, Day 2 & Day 3)
+# KORBO Backend - Progress Summary (Day 1 – Day 11)
 
 This document tracks exactly what has been completed, configured, and created in the `ki-korbo-backend` workspace for the 30-day development module.
 
@@ -189,3 +189,52 @@ This document tracks exactly what has been completed, configured, and created in
 8. **Automated Feature Tests (`tests/Feature/ServiceEngineTest.php`):**
    * 8 comprehensive test suites covering service listing, filtering, search, slug/id detail retrieval with fee breakdown, admin creation, updates with relationship syncing, deletions, and RBAC security enforcement.
    * **Total Suite:** 26 passed tests, 298 assertions across the entire backend!
+
+---
+
+## 📋 Day 7 & Day 8: Task Order Lifecycle + Join as Agent
+
+**Objective:** Implement the full task order lifecycle, role-scoped task access, status history tracking, and dedicated agent onboarding.
+
+### What was done:
+1. **Join as Agent (`/api/v1/auth/register/agent`):**
+   * Added `AuthController::registerAgent`, `AgentRegisterRequest`, and `RegisterAgentAction`.
+   * Automatically creates user with `AGENT` role, `PENDING` agent verification status, and optional NID/address/experience/bio fields.
+2. **Task Order Lifecycle (`TaskController`, `TaskStatus`, Actions):**
+   * `CreateTaskAction`, `AssignAgentAction`, `UpdateTaskStatusAction`, `TaskResource`, `TaskStatusHistoryResource`.
+   * Endpoints: `GET /api/v1/tasks`, `POST /api/v1/tasks`, `GET /api/v1/tasks/{task}`, `POST /api/v1/tasks/{task}/status`, `POST /api/v1/tasks/{task}/assign`, `POST /api/v1/tasks/{task}/cancel`, `POST /api/v1/tasks/{task}/documents`, `GET /api/v1/tasks/{task}/documents`.
+3. **Automated Feature Tests:**
+   * `tests/Feature/TaskLifecycleTest.php` & `tests/Feature/AgentRegistrationTest.php` (27 tests).
+
+---
+
+## 🔐 Day 11: Document Vault Backend
+
+**Objective:** Implement a secure private document vault with strict MIME/size validation, non-public storage, short-lived signed URLs, staff verification, and full access audit logging.
+
+### What was done:
+1. **Storage & Schema Enhancements:**
+   * Added `vault_disk` (`DOCUMENT_VAULT_DISK`, defaults to private `local` disk at `storage/app/private`, switchable to `s3`) in `/config/filesystems.php`.
+   * Added migration `/database/migrations/2026_12_06_060827_add_vault_metadata_to_documents_and_logs_table.php` (`documents.disk`, `documents.file_size`, `document_access_logs.user_agent`).
+   * Created `/app/Models/DocumentAccessLog.php` and updated `/app/Models/Document.php` & `/database/factories/DocumentFactory.php`.
+2. **Vault Service & Actions:**
+   * `/app/Services/DocumentVaultService.php`: UUID-randomized private file storage, temporary signed URL generation (HMAC-signed `documents.stream` route for local disk, S3 `temporaryUrl` for S3), secure private streaming (`nosniff`, `private, no-store`), access logging (`UPLOADED`, `VIEWED`, `DOWNLOADED`, `VERIFIED`, `UNVERIFIED`), and physical file cleanup.
+   * `/app/Actions/UploadDocumentAction.php`, `/app/Actions/VerifyDocumentAction.php`, `/app/Actions/DeleteDocumentAction.php`.
+3. **Authorization, Validation & Resources:**
+   * Updated `/app/Policies/DocumentPolicy.php` with `viewLogs` (owner + staff only) alongside existing `view` (owner, assigned task agent, active `DocumentAccessGrant`, or staff) and `verify` (staff only).
+   * Created `/app/Http/Requests/StoreDocumentRequest.php` (10MB max, `pdf,jpg,jpeg,png,webp`) and `/app/Http/Requests/VerifyDocumentRequest.php`.
+   * Reused `StoreDocumentRequest` and `UploadDocumentAction` in `TaskController::uploadDocument` and `DocumentController::store` so task-scoped uploads also land in the private vault.
+   * Created `/app/Http/Resources/DocumentResource.php` (embeds short-lived signed URL) and `/app/Http/Resources/DocumentAccessLogResource.php`.
+4. **API Endpoints (`/app/Http/Controllers/Api/V1/DocumentController.php` & `/routes/api.php`):**
+   * `GET /api/v1/documents` (role-scoped listing + `task_id`, `document_type`, `is_verified`, `user_id` filters)
+   * `POST /api/v1/documents` (upload standalone or task-linked document to private vault)
+   * `GET /api/v1/documents/{document}` (metadata + signed URL, logs `VIEWED`)
+   * `GET /api/v1/documents/{document}/signed-url` (custom TTL `expires_in` 1–60 min, `download` flag)
+   * `GET /api/v1/documents/{document}/download` (authenticated private stream, logs `DOWNLOADED`)
+   * `GET /api/v1/documents/{document}/stream` (`signed` middleware validated stream endpoint)
+   * `POST /api/v1/documents/{document}/verify` (staff verification toggle, logs `VERIFIED`/`UNVERIFIED`)
+   * `GET /api/v1/documents/{document}/logs` (owner/staff audit trail)
+   * `DELETE /api/v1/documents/{document}` (removes private file and record)
+5. **Automated Feature Tests (`tests/Feature/DocumentVaultTest.php`):**
+   * 9 feature tests verifying private disk isolation, MIME/size validation, cross-customer isolation, role-scoped listing + `DocumentAccessGrant`, signed URL tampering/expiration rejection, authenticated download + audit logs, staff-only verification, and physical file deletion.
+   * **Total Suite:** 62 passed tests, 438 assertions across the entire backend!

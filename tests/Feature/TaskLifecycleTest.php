@@ -383,7 +383,7 @@ class TaskLifecycleTest extends TestCase
     #[Test]
     public function test_customer_can_upload_document_for_task(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $customer = $this->makeUser(UserRole::CUSTOMER->value);
         $task     = $this->makeTask($customer);
@@ -408,7 +408,7 @@ class TaskLifecycleTest extends TestCase
     #[Test]
     public function test_customer_can_list_task_documents(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $customer = $this->makeUser(UserRole::CUSTOMER->value);
         $task     = $this->makeTask($customer);
